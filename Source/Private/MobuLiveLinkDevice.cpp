@@ -74,6 +74,9 @@ bool FMobuLiveLink::FBCreate()
 	LastEvaluationTime = FPlatformTime::Seconds();
 	TimecodeMode = ETimecodeMode::TimecodeMode_Local;
 
+	//设置监听地址和端口
+	ServerEndpoint = TEXT("127.0.0.1:15001");
+
 	FBTrace("MobuLiveLink FBCreate\n");
 	return true;
 }
@@ -680,6 +683,19 @@ void FMobuLiveLink::TickCoreTicker()
 	double CurrentTime = FPlatformTime::Seconds();
 	FTSTicker::GetCoreTicker().Tick(CurrentTime - LastEvaluationTime);
 	LastEvaluationTime = CurrentTime;
+}
+
+
+FString FMobuLiveLink::GetServerEndpoint() 
+{
+
+	return !ServerEndpoint.IsEmpty() ? ServerEndpoint : TEXT("0.0.0.0:15001");
+}
+
+
+void FMobuLiveLink::SetServerEndpoint(const FString& InEndpoint)
+{
+	ServerEndpoint = InEndpoint;
 }
 
 int32 FMobuLiveLink::GetNextUID()

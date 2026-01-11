@@ -1,4 +1,4 @@
-﻿// Copyright Epic Games, Inc. All Rights Reserved.
+// Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "MobuLiveLinkLayout.h"
 #include "MobuLiveLinkStreamObjects.h"
@@ -183,6 +183,11 @@ void FMobuLiveLinkLayout::UICreateLayout1()
 	const char ProviderNameLabelName[] = "ProviderNameLabel";
 	const char ProviderNameTextName[] = "ProviderNameText";
 	const char ProviderNameEditButtonName[] = "ProviderNameEditButton";
+	//Add server
+	const char ServerEndpointLabelName[] = "ServerEndpointLabel";
+	const char ServerEndpointAddressName[] = "ServerEndpointAddress";
+	const char ServerEndpointEditButtonName[] = "ServerEndpointEditButton";
+
 	const char TimecodeModeListLabelName[] = "TimecodeModeListLabel";
 	const char TimecodeModeListName[] = "TimecodeModeList";
 	const char UnicastEndpointLabelName[] = "UnicastEndpointLabel";
@@ -238,10 +243,31 @@ void FMobuLiveLinkLayout::UICreateLayout1()
 			W, kFBAttachNone, nullptr, 1.00,
 			H, kFBAttachNone, nullptr, 1.00);
 	}
+	// New
+	{
+		Layouts[1].AddRegion(ServerEndpointLabelName, ServerEndpointLabelName,
+			S, kFBAttachLeft, nullptr, 1.00,
+			H, kFBAttachTop, ProviderNameLabelName, 1.00,
+			W, kFBAttachNone, nullptr, 1.00,
+			H, kFBAttachNone, nullptr, 1.00);
+
+		Layouts[1].AddRegion(ServerEndpointAddressName, ServerEndpointAddressName,
+			S, kFBAttachRight, ServerEndpointLabelName, 1.00,
+			0, kFBAttachTop, ServerEndpointLabelName, 1.00,
+			W, kFBAttachNone, nullptr, 1.00,
+			H, kFBAttachNone, nullptr, 1.00);
+
+		Layouts[1].AddRegion(ServerEndpointEditButtonName, ServerEndpointEditButtonName,
+			S, kFBAttachRight, ServerEndpointAddressName, 1.00,
+			0, kFBAttachTop, ServerEndpointAddressName, 1.00,
+			W, kFBAttachNone, nullptr, 1.00,
+			H, kFBAttachNone, nullptr, 1.00);
+	}
+
 	{
 		Layouts[1].AddRegion(UnicastEndpointLabelName, UnicastEndpointLabelName,
 			S, kFBAttachLeft, nullptr, 1.00,
-			H, kFBAttachTop, ProviderNameLabelName, 1.00,
+			H, kFBAttachTop, ServerEndpointLabelName, 1.00,
 			W, kFBAttachNone, nullptr, 1.00,
 			H, kFBAttachNone, nullptr, 1.00);
 
@@ -297,6 +323,12 @@ void FMobuLiveLinkLayout::UICreateLayout1()
 	Layouts[1].SetControl(StaticEndpointAddressName, StaticEndpoints);
 	Layouts[1].SetControl(StaticEndpointAddButtonName, StaticEndpointAddButton);
 	Layouts[1].SetControl(StaticEndpointRemoveButtonName, StaticEndpointRemoveButton);
+
+	// ✅ 新增：绑定 ServerEndpoint 的控件
+	Layouts[1].SetControl(ServerEndpointLabelName, ServerEndpointLabel);
+	Layouts[1].SetControl(ServerEndpointAddressName, ServerEndpoint);
+	Layouts[1].SetControl(ServerEndpointEditButtonName, ServerEndpointEditButton);
+
 }
 
 void FMobuLiveLinkLayout::CreateSpreadColumns()
@@ -390,6 +422,14 @@ void FMobuLiveLinkLayout::UIConfigureLayout1()
 	ProviderNameEditButton.Caption = "Change";
 	ProviderNameEditButton.OnClick.Add(this, (FBCallback)&FMobuLiveLinkLayout::EventEditProviderNamePopup);
 
+	// new
+	ServerEndpointLabel.Caption = "Server Endpoint:";
+	ServerEndpoint.Text = FStringToChar(LiveLinkDevice->GetServerEndpoint());
+	ServerEndpoint.ReadOnly = true;
+
+	ServerEndpointEditButton.Caption = "Change";
+	ServerEndpointEditButton.OnClick.Add(this, (FBCallback)&FMobuLiveLinkLayout::EventChangeServerEndpoint);
+
 	UnicastEndpointLabel.Caption = "Unicast Endpoint:";
 	UnicastEndpoint.Text = FStringToChar(LiveLinkDevice->GetUnicastEndpoint());
 	UnicastEndpoint.ReadOnly = true;
@@ -417,6 +457,8 @@ void FMobuLiveLinkLayout::UIReset()
 	}
 	
 	UnicastEndpoint.Text = FStringToChar(LiveLinkDevice->GetUnicastEndpoint());
+	ServerEndpoint.Text = FStringToChar(LiveLinkDevice->GetServerEndpoint());
+
 	StaticEndpoints.Items.Clear();
 	const TArray<FString>& Endpoints = LiveLinkDevice->GetStaticEndpoints();
 	for (const FString& Endpoint : Endpoints)
@@ -711,5 +753,35 @@ void FMobuLiveLinkLayout::EventRemoveStaticEndpoint(HISender Sender, HKEvent Eve
 	else
 	{
 		StaticEndpoints.Items.RemoveAt(StaticEndpoints.ItemIndex);
+	}
+}
+
+void FMobuLiveLinkLayout::EventChangeServerEndpoint(HISender Sender, HKEvent Event)
+{
+	// FString -> std::string / FBString
+	FString OldEndpoint = LiveLinkDevice->GetServerEndpoint();
+	std::string OldValue = TCHAR_TO_UTF8(*OldEndpoint);
+
+	FBString Title("Server Endpoint");
+	FBString Msg(
+		"Enter Mobu Hello Server bind endpoint (Ip:Port)\n"
+		"Example: 0.0.0.0:15001 or 127.0.0.1:15001"
+	);
+
+	FBString NewValue(OldValue.c_str());
+
+	if (FBMessageBoxGetUserValue(
+		Title,
+		Msg,
+		NewValue,
+		kFBPopupString,
+		"OK",
+		"Cancel") == 1)
+	{
+		// FBString -> FString
+		LiveLinkDevice->SetServerEndpoint(CharToFString(NewValue));
+
+		// 刷新 UI
+		ServerEndpoint.Text = NewValue;
 	}
 }

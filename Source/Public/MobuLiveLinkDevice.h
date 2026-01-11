@@ -145,5 +145,13 @@ private:
 
 		TUniquePtr<FMobuHelloReceiver> HelloReceiver;
 		//static std::atomic<uint32> UeSubscribeEpoch;
+
+public:
+	// Mobu Hello Server 监听地址（UE 发 hello 到这里），格式 "IP:Port"
+	FString GetServerEndpoint();
+	void SetServerEndpoint(const FString& InEndpoint);
+private:
+	FString ServerEndpoint; // e.g. "0.0.0.0:15001"
+
 };
 
