@@ -1,4 +1,4 @@
-﻿// Copyright Epic Games, Inc. All Rights Reserved.
+// Copyright Epic Games, Inc. All Rights Reserved.
 
 #pragma once
 #include <string>
@@ -37,6 +37,9 @@ public:
 	void EventAddStaticEndpoint(HISender Sender, HKEvent Event);
 	void EventRemoveStaticEndpoint(HISender Sender, HKEvent Event);
 
+	// 新增：Hello Server（Mobu 监听 UE hello 的地址）
+	void EventChangeServerEndpoint(HISender Sender, HKEvent Event);
+
 public:
 
 	FBTabPanel					TabPanel;
@@ -58,6 +61,12 @@ public:
 	FBLabel						UnicastEndpointLabel;
 	FBEdit						UnicastEndpoint;
 	FBButton					UnicastEndpointEditButton;
+
+	// 新增：Hello Server（Mobu 监听 UE hello 的地址）
+	FBLabel  ServerEndpointLabel;
+	FBEdit   ServerEndpoint;
+	FBButton ServerEndpointEditButton;
+
 	FBLabel						StaticEndpointLabel;
 	FBList						StaticEndpoints;
 	FBButton					StaticEndpointAddButton;
