@@ -42,7 +42,7 @@ public abstract class MobuLiveLinkPluginBase : ModuleRules
 			if (string.IsNullOrEmpty(MobuInstallFolder))
 			{
 				//MobuInstallFolder = @"C:\Program Files\Autodesk\MotionBuilder " + MobuVersionString;
-				MobuInstallFolder = @"E:\Program Files\Autodesk\MotionBuilder " + MobuVersionString;
+				MobuInstallFolder = @"D:\Program Files\Autodesk\MotionBuilder " + MobuVersionString;
 			}
 			MobuInstallFolder = Path.Combine(MobuInstallFolder, "OpenRealitySDK");
 

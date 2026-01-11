@@ -95,7 +95,10 @@ public abstract class MobuLiveLinkPluginTargetBase : TargetRules
 		// We still need to copy the resources, so at this point we might as well copy the files where the default Binaries folder was meant to be.
 		// MobuLiveLinkPlugin.xml will be unaware of how the files got there.
 
-		string ResourcesDir = Path.Combine(ProgramsDir, "MobuLiveLink", "Resources");
+		//string ResourcesDir = Path.Combine(ProgramsDir, "MobuLiveLink", "Resources");
+		string MobuSourceDir = InnermostParentDirectoryPathWithName("Source", TargetFilePath);
+		string ResourcesDir = Path.Combine(MobuSourceDir, "..", "Resources");
+
 		string PostBuildBinDir = Path.Combine(DefaultBinDir, "MotionBuilder", InMobuVersionString);
 		string TbbDependency = Path.Combine(EngineBinariesDir, "tbb12.dll");
 		string TbbMallocDependency = Path.Combine(EngineBinariesDir, "tbbmalloc.dll");
