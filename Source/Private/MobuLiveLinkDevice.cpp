@@ -219,50 +219,54 @@ bool FMobuLiveLink::Start()
 	bUdpStarted = false;
 	StreamObjectManagement::SetUdpTransport(nullptr);
 
+	// ✅ 用 UI 的 ServerEndpoint 启动/重启 HelloReceiver
+	bDeviceOnline = true;
+	ApplyServerEndpoint(); 
 	// ✅ 用 UI 配置的 ServerEndpoint 来决定 HelloReceiver 监听端口
-	FString BindIp;
-	int32 HelloPort = 15001; // fallback
-	if (ParseIpPort(GetServerEndpoint(), BindIp, HelloPort))
-	{
-		
-		bDeviceOnline = true;
-		CurrentHelloBindIp = BindIp;
-		CurrentHelloBindPort = HelloPort;
-		if (!HelloReceiver.IsValid())
-		{
-			HelloReceiver = MakeUnique<FMobuHelloReceiver>(BindIp, HelloPort,
-				[this](const FMobuHelloReceiver::FHelloInfo& Info)
-				{
-					FBTrace("Hello from UE: ip=%s port=%d subject=%s\n",
-						(const char*)TCHAR_TO_UTF8(*Info.SenderIp),
-						Info.UeListenPort,
-						(const char*)TCHAR_TO_UTF8(*Info.Subject));
 
-					// ✅ 收到 hello 才启动/切换 Udp 目标
-					// 避免重复重启：如果目标没变就不动
-					const FString NewIp = Info.SenderIp;
-					const int32   NewPort = Info.UeListenPort;
+	//FString BindIp;
+	//int32 HelloPort = 15001; // fallback
+	//if (ParseIpPort(GetServerEndpoint(), BindIp, HelloPort))
+	//{
+	//	
+	//	bDeviceOnline = true;
+	//	CurrentHelloBindIp = BindIp;
+	//	CurrentHelloBindPort = HelloPort;
+	//	if (!HelloReceiver.IsValid())
+	//	{
+	//		HelloReceiver = MakeUnique<FMobuHelloReceiver>(BindIp, HelloPort,
+	//			[this](const FMobuHelloReceiver::FHelloInfo& Info)
+	//			{
+	//				FBTrace("Hello from UE: ip=%s port=%d subject=%s\n",
+	//					(const char*)TCHAR_TO_UTF8(*Info.SenderIp),
+	//					Info.UeListenPort,
+	//					(const char*)TCHAR_TO_UTF8(*Info.Subject));
 
-					// 如果你没维护当前目标，就先简单每次重启（先跑通）
-					Udp.Stop();
-					bUdpStarted = Udp.Start(TCHAR_TO_UTF8(*NewIp), NewPort);
-					StreamObjectManagement::SetUdpTransport(bUdpStarted ? &Udp : nullptr);
+	//				// ✅ 收到 hello 才启动/切换 Udp 目标
+	//				// 避免重复重启：如果目标没变就不动
+	//				const FString NewIp = Info.SenderIp;
+	//				const int32   NewPort = Info.UeListenPort;
 
-					// ✅ 通知所有 subject：UE 新订阅了，补发 static
-					StreamObjectManagement::BumpUeSubscribeEpoch();
-				});
+	//				// 如果你没维护当前目标，就先简单每次重启（先跑通）
+	//				Udp.Stop();
+	//				bUdpStarted = Udp.Start(TCHAR_TO_UTF8(*NewIp), NewPort);
+	//				StreamObjectManagement::SetUdpTransport(bUdpStarted ? &Udp : nullptr);
 
-			HelloReceiver->Start();
-		
-			FBTrace("HelloReceiver listening on %d (ServerEndpoint=%s)\n",
-				HelloPort, TCHAR_TO_UTF8(*GetServerEndpoint()));
-		}
-	}
-	else
-	{
-		FBTrace("Invalid ServerEndpoint '%s', fallback 15001\n", TCHAR_TO_UTF8(*GetServerEndpoint()));
-		HelloPort = 15001;
-	}
+	//				// ✅ 通知所有 subject：UE 新订阅了，补发 static
+	//				StreamObjectManagement::BumpUeSubscribeEpoch();
+	//			});
+
+	//		HelloReceiver->Start();
+	//	
+	//		FBTrace("HelloReceiver listening on %d (ServerEndpoint=%s)\n",
+	//			HelloPort, TCHAR_TO_UTF8(*GetServerEndpoint()));
+	//	}
+	//}
+	//else
+	//{
+	//	FBTrace("Invalid ServerEndpoint '%s', fallback 15001\n", TCHAR_TO_UTF8(*GetServerEndpoint()));
+	//	HelloPort = 15001;
+	//}
 
 	return true;
 }
