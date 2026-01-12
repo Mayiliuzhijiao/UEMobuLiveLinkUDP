@@ -150,8 +150,15 @@ public:
 	// Mobu Hello Server 监听地址（UE 发 hello 到这里），格式 "IP:Port"
 	FString GetServerEndpoint();
 	void SetServerEndpoint(const FString& InEndpoint);
+
+	void ApplyServerEndpoint();   // UI改完后调用
+	bool IsDeviceOnline() const { return bDeviceOnline; } // 你如果已有状态变量就复用
 private:
 	FString ServerEndpoint; // e.g. "0.0.0.0:15001"
+	bool bDeviceOnline = false;
+	// 当前 HelloReceiver 实际绑定的地址
+	FString CurrentHelloBindIp = TEXT("");
+	int32   CurrentHelloBindPort = 0;
 
 };
 

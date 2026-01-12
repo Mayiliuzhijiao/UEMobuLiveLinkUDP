@@ -780,7 +780,8 @@ void FMobuLiveLinkLayout::EventChangeServerEndpoint(HISender Sender, HKEvent Eve
 	{
 		// FBString -> FString
 		LiveLinkDevice->SetServerEndpoint(CharToFString(NewValue));
-
+		// ✅ 动态应用：重启 HelloReceiver 监听
+		LiveLinkDevice->ApplyServerEndpoint();
 		// 刷新 UI
 		ServerEndpoint.Text = NewValue;
 	}

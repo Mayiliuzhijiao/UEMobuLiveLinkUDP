@@ -224,41 +224,44 @@ bool FMobuLiveLink::Start()
 	int32 HelloPort = 15001; // fallback
 	if (ParseIpPort(GetServerEndpoint(), BindIp, HelloPort))
 	{
-		// HelloReceiver 目前只收端口，所以 BindIp 暂时忽略
+		
+		bDeviceOnline = true;
+		CurrentHelloBindIp = BindIp;
+		CurrentHelloBindPort = HelloPort;
+		if (!HelloReceiver.IsValid())
+		{
+			HelloReceiver = MakeUnique<FMobuHelloReceiver>(BindIp, HelloPort,
+				[this](const FMobuHelloReceiver::FHelloInfo& Info)
+				{
+					FBTrace("Hello from UE: ip=%s port=%d subject=%s\n",
+						(const char*)TCHAR_TO_UTF8(*Info.SenderIp),
+						Info.UeListenPort,
+						(const char*)TCHAR_TO_UTF8(*Info.Subject));
+
+					// ✅ 收到 hello 才启动/切换 Udp 目标
+					// 避免重复重启：如果目标没变就不动
+					const FString NewIp = Info.SenderIp;
+					const int32   NewPort = Info.UeListenPort;
+
+					// 如果你没维护当前目标，就先简单每次重启（先跑通）
+					Udp.Stop();
+					bUdpStarted = Udp.Start(TCHAR_TO_UTF8(*NewIp), NewPort);
+					StreamObjectManagement::SetUdpTransport(bUdpStarted ? &Udp : nullptr);
+
+					// ✅ 通知所有 subject：UE 新订阅了，补发 static
+					StreamObjectManagement::BumpUeSubscribeEpoch();
+				});
+
+			HelloReceiver->Start();
+		
+			FBTrace("HelloReceiver listening on %d (ServerEndpoint=%s)\n",
+				HelloPort, TCHAR_TO_UTF8(*GetServerEndpoint()));
+		}
 	}
 	else
 	{
 		FBTrace("Invalid ServerEndpoint '%s', fallback 15001\n", TCHAR_TO_UTF8(*GetServerEndpoint()));
 		HelloPort = 15001;
-	}
-
-	if (!HelloReceiver.IsValid())
-	{
-		HelloReceiver = MakeUnique<FMobuHelloReceiver>(BindIp, HelloPort,
-			[this](const FMobuHelloReceiver::FHelloInfo& Info)
-			{
-				FBTrace("Hello from UE: ip=%s port=%d subject=%s\n",
-					(const char*)TCHAR_TO_UTF8(*Info.SenderIp),
-					Info.UeListenPort,
-					(const char*)TCHAR_TO_UTF8(*Info.Subject));
-
-				// ✅ 收到 hello 才启动/切换 Udp 目标
-				// 避免重复重启：如果目标没变就不动
-				const FString NewIp = Info.SenderIp;
-				const int32   NewPort = Info.UeListenPort;
-
-				// 如果你没维护当前目标，就先简单每次重启（先跑通）
-				Udp.Stop();
-				bUdpStarted = Udp.Start(TCHAR_TO_UTF8(*NewIp), NewPort);
-				StreamObjectManagement::SetUdpTransport(bUdpStarted ? &Udp : nullptr);
-
-				// ✅ 通知所有 subject：UE 新订阅了，补发 static
-				StreamObjectManagement::BumpUeSubscribeEpoch();
-			});
-
-		HelloReceiver->Start();
-		FBTrace("HelloReceiver listening on %d (ServerEndpoint=%s)\n",
-			HelloPort, TCHAR_TO_UTF8(*GetServerEndpoint()));
 	}
 
 	return true;
@@ -275,7 +278,7 @@ bool FMobuLiveLink::Stop()
 
 	SetDeviceInformation("Status: Offline");
 
-
+	bDeviceOnline = false;
 	FBTrace("FMobuLiveLink::Stop() called\n");
 
 	if (bUdpStarted)
@@ -727,6 +730,62 @@ FString FMobuLiveLink::GetServerEndpoint()
 void FMobuLiveLink::SetServerEndpoint(const FString& InEndpoint)
 {
 	ServerEndpoint = InEndpoint;
+}
+
+void FMobuLiveLink::ApplyServerEndpoint()
+{
+	FString NewIp;
+	int32 NewPort = 15001;
+	if (!ParseIpPort(GetServerEndpoint(), NewIp, NewPort))
+	{
+		FBTrace("ApplyServerEndpoint: invalid '%s'\n", TCHAR_TO_UTF8(*GetServerEndpoint()));
+		return;
+	}
+	// 如果你希望 Offline 时也能先改值但不重启，就这样：
+	if (!bDeviceOnline)
+	{	       
+		// Offline：只记录，不重启
+		CurrentHelloBindIp = NewIp;
+		CurrentHelloBindPort = NewPort;
+		return;
+	}
+	// ✅ 只要端口没变，就不重启
+	if (HelloReceiver.IsValid() && CurrentHelloBindPort == NewPort && CurrentHelloBindIp == NewIp)
+	{
+		return;
+	}
+
+	// 1) 停掉旧监听
+	if (HelloReceiver.IsValid())
+	{
+		HelloReceiver->Stop();
+		HelloReceiver.Reset();
+	}
+
+	// 2) 启动新监听（⚠️ 这要求 FMobuHelloReceiver 支持 bind ip+port）
+	HelloReceiver = MakeUnique<FMobuHelloReceiver>(NewIp,
+		NewPort,
+		[this](const FMobuHelloReceiver::FHelloInfo& Info)
+		{
+			FBTrace("Hello from UE: ip=%s port=%d subject=%s\n",
+				(const char*)TCHAR_TO_UTF8(*Info.SenderIp),
+				Info.UeListenPort,
+				(const char*)TCHAR_TO_UTF8(*Info.Subject));
+
+			// 这里继续你现有的“切换发送目标 + bump epoch”逻辑
+			Udp.Stop();
+			bUdpStarted = Udp.Start(TCHAR_TO_UTF8(*Info.SenderIp), Info.UeListenPort);
+			StreamObjectManagement::SetUdpTransport(bUdpStarted ? &Udp : nullptr);
+			StreamObjectManagement::BumpUeSubscribeEpoch();
+		}
+	);
+	HelloReceiver->Start();
+
+	CurrentHelloBindIp = NewIp;
+	CurrentHelloBindPort = NewPort;
+
+	FBTrace("HelloReceiver restarted at %s:%d\n",
+		(const char*)TCHAR_TO_UTF8(*NewIp), NewPort);
 }
 
 int32 FMobuLiveLink::GetNextUID()
