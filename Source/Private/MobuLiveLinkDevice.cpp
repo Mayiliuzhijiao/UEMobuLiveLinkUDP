@@ -33,7 +33,7 @@ FString GetDeviceIconPath()
 	GetModuleFileNameA((HINSTANCE)&__ImageBase, DllPath, _countof(DllPath));
 
 	FString BasePath = FPaths::GetPath(FString(DllPath));
-	FString FinalPath = FPaths::Combine(BasePath, FString("UE_128.png"));
+	FString FinalPath = FPaths::Combine(BasePath, FString("WLRobo_128.png"));
 	FBTrace("Device Icon Path - %s\n", FStringToChar(FinalPath));
 
 	return FinalPath;
@@ -60,8 +60,8 @@ static bool ParseIpPort(const FString& In, FString& OutIp, int32& OutPort)
 //--- Device strings
 #define MOBULIVELINK__CLASS	MOBULIVELINK__CLASSNAME
 #define MOBULIVELINK__NAME	MOBULIVELINK__CLASSSTR
-#define MOBULIVELINK__LABEL	"UE - LiveLink"
-#define MOBULIVELINK__DESC	"UE - LiveLink"
+#define MOBULIVELINK__LABEL	"WLR - LiveLink"
+#define MOBULIVELINK__DESC	"WLR - LiveLink"
 
 //--- MobuLiveLink  implementation and registration
 FBDeviceImplementation	(	MOBULIVELINK__CLASS	);

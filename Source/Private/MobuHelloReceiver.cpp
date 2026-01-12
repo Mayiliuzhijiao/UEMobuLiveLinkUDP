@@ -15,6 +15,106 @@
 #include <fbsdk/fbsdk.h>
 #pragma warning(pop)
 
+// 辅助函数-开始
+static void SkipSpaces(const FString& S, int32& I)
+{
+	while (I < S.Len() && FChar::IsWhitespace(S[I])) { ++I; }
+}
+
+static bool ReadQuotedString(const FString& S, int32& I, FString& Out)
+{
+	SkipSpaces(S, I);
+	if (I >= S.Len() || S[I] != '"') return false;
+	++I;
+
+	int32 Start = I;
+	while (I < S.Len() && S[I] != '"') { ++I; }
+	if (I >= S.Len()) return false;
+
+	Out = S.Mid(Start, I - Start);
+	++I;
+	return true;
+}
+
+static bool ReadInt(const FString& S, int32& I, int32& Out)
+{
+	SkipSpaces(S, I);
+	int32 Start = I;
+
+	// 允许负号，但端口我们后面会校验范围
+	if (I < S.Len() && (S[I] == '-' || S[I] == '+')) ++I;
+
+	bool bAnyDigit = false;
+	while (I < S.Len() && FChar::IsDigit(S[I])) { ++I; bAnyDigit = true; }
+	if (!bAnyDigit) return false;
+
+	Out = FCString::Atoi(*S.Mid(Start, I - Start));
+	return true;
+}
+
+// 在 JSON 文本里找 key 并尝试读取其 value（字符串）
+static bool TryGetJsonStringLoose(const FString& Json, const TCHAR* Key, FString& OutValue)
+{
+	const FString KeyPat = FString::Printf(TEXT("\"%s\""), Key);
+	int32 K = Json.Find(KeyPat, ESearchCase::IgnoreCase);
+	if (K == INDEX_NONE) return false;
+
+	int32 I = K + KeyPat.Len();
+	int32 Colon = Json.Find(TEXT(":"), ESearchCase::IgnoreCase, ESearchDir::FromStart, I);
+	if (Colon == INDEX_NONE) return false;
+
+	I = Colon + 1;
+	return ReadQuotedString(Json, I, OutValue);
+}
+
+// 在 JSON 文本里找 key 并尝试读取其 value（整数）
+static bool TryGetJsonIntLoose(const FString& Json, const TCHAR* Key, int32& OutValue)
+{
+	const FString KeyPat = FString::Printf(TEXT("\"%s\""), Key);
+	int32 K = Json.Find(KeyPat, ESearchCase::IgnoreCase);
+	if (K == INDEX_NONE) return false;
+
+	int32 I = K + KeyPat.Len();
+	int32 Colon = Json.Find(TEXT(":"), ESearchCase::IgnoreCase, ESearchDir::FromStart, I);
+	if (Colon == INDEX_NONE) return false;
+
+	I = Colon + 1;
+	return ReadInt(Json, I, OutValue);
+}
+
+static void ExtractUeListenFromHelloJson(
+	const FString& Json,
+	const FString& DefaultIp,
+	int32 DefaultPort,
+	FString& OutIp,
+	int32& OutPort)
+{
+	OutIp = DefaultIp;
+	OutPort = DefaultPort;
+
+	// ip 可选
+	FString Ip;
+	if (TryGetJsonStringLoose(Json, TEXT("ue_listen_ip"), Ip))
+	{
+		Ip = Ip.TrimStartAndEnd();
+		if (!Ip.IsEmpty())
+		{
+			OutIp = Ip;
+		}
+	}
+
+	// port 必选（但我们容错）
+	int32 Port = 0;
+	if (TryGetJsonIntLoose(Json, TEXT("ue_listen_port"), Port))
+	{
+		if (Port > 0 && Port < 65536)
+		{
+			OutPort = Port;
+		}
+	}
+}
+
+//辅助函数-结束
 static bool ReadU16LE(const uint8* Data, int32 Size, int32& Offset, uint16& Out)
 {
 	if (Offset + 2 > Size) return false;
@@ -54,6 +154,42 @@ static int32 ExtractPortFromJson(const FString& Json, int32 DefaultPort)
 		return FCString::Atoi(*Json.Mid(Start, i - Start));
 	}
 	return DefaultPort;
+}
+
+static FString ExtractIpFromJson(const FString& Json, const FString& DefaultIp)
+{
+	// 不引入 JSON 库，先用最简字符串搜索（够用）
+	// 目标字段："ue_listen_ip":"1.2.3.4"
+	const FString Key = TEXT("\"ue_listen_ip\"");
+	int32 KeyPos = Json.Find(Key, ESearchCase::IgnoreCase, ESearchDir::FromStart);
+	if (KeyPos == INDEX_NONE)
+	{
+		return DefaultIp;
+	}
+
+	int32 ColonPos = Json.Find(TEXT(":"), ESearchCase::IgnoreCase, ESearchDir::FromStart, KeyPos);
+	if (ColonPos == INDEX_NONE)
+	{
+		return DefaultIp;
+	}
+
+	// 找第一个引号
+	int32 Quote1 = Json.Find(TEXT("\""), ESearchCase::IgnoreCase, ESearchDir::FromStart, ColonPos + 1);
+	if (Quote1 == INDEX_NONE)
+	{
+		return DefaultIp;
+	}
+
+	int32 Quote2 = Json.Find(TEXT("\""), ESearchCase::IgnoreCase, ESearchDir::FromStart, Quote1 + 1);
+	if (Quote2 == INDEX_NONE || Quote2 <= Quote1 + 1)
+	{
+		return DefaultIp;
+	}
+
+	FString Ip = Json.Mid(Quote1 + 1, Quote2 - (Quote1 + 1));
+	Ip = Ip.TrimStartAndEnd();
+
+	return Ip.IsEmpty() ? DefaultIp : Ip;
 }
 
 class FHelloRunnable : public FRunnable
@@ -189,9 +325,13 @@ public:
 
 				FMobuHelloReceiver::FHelloInfo Info;
 				Info.Subject = Subject;
-				Info.SenderIp = From->ToString(false);
-				Info.UeListenPort = ExtractPortFromJson(Json, 15000);
-
+				//Info.SenderIp = ExtractIpFromJson(Json, TEXT("127.0.0.1"));
+				//Info.UeListenPort = ExtractPortFromJson(Json, 15000);
+				FString UeIp;
+				int32 UePort = 15000;
+				ExtractUeListenFromHelloJson(Json, TEXT("127.0.0.1"), 15000, UeIp, UePort);
+				Info.SenderIp = UeIp;
+				Info.UeListenPort = UePort;
 				//FBTrace("HELLO parsed: sender=%s ue_port=%d subject=%s\n",
 				//	(const char*)TCHAR_TO_UTF8(*Info.SenderIp),
 				//	Info.UeListenPort,
