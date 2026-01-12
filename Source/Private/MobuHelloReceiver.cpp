@@ -59,8 +59,8 @@ static int32 ExtractPortFromJson(const FString& Json, int32 DefaultPort)
 class FHelloRunnable : public FRunnable
 {
 public:
-	FHelloRunnable(int32 InPort, FMobuHelloReceiver::FOnHello InCb)
-		: Port(InPort), Cb(MoveTemp(InCb)) {
+	FHelloRunnable(FString InIpAddress, int32 InPort, FMobuHelloReceiver::FOnHello InCb)
+		: IpAddress(InIpAddress), Port(InPort), Cb(MoveTemp(InCb)) {
 	}
 
 	bool Init() override
@@ -75,7 +75,9 @@ public:
 		Socket->SetNonBlocking(true);
 
 		TSharedRef<FInternetAddr> Addr = S->CreateInternetAddr();
-		Addr->SetAnyAddress();
+		//Addr->SetAnyAddress();
+		bool bIsValid = false;
+		Addr->SetIp(*IpAddress, bIsValid);
 		Addr->SetPort(Port);
 
 		if (!Socket->Bind(*Addr))
@@ -195,7 +197,10 @@ public:
 				//	Info.UeListenPort,
 				//	(const char*)TCHAR_TO_UTF8(*Info.Subject));
 
-				if (Cb) Cb(Info);
+				if (Cb) 
+				{
+					Cb(Info);
+				}
 			}
 
 			std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -205,10 +210,9 @@ public:
 	}
 
 	void Stop() override
-	{ bStop = true; }
+	{ 
+		bStop = true; 
 
-	~FHelloRunnable() override
-	{
 		if (Socket)
 		{
 			Socket->Close();
@@ -217,16 +221,24 @@ public:
 		}
 	}
 
+	~FHelloRunnable() override
+	{
+
+	}
+
 private:
 	int32 Port = 15001;
+	FString IpAddress;
 	FMobuHelloReceiver::FOnHello Cb;
 
 	FSocket* Socket = nullptr;
 	std::atomic<bool> bStop{ false };
 };
 
-FMobuHelloReceiver::FMobuHelloReceiver(int32 InListenPort, FOnHello InOnHello)
-	: ListenPort(InListenPort), OnHello(MoveTemp(InOnHello))
+FMobuHelloReceiver::FMobuHelloReceiver(const FString& InBindIp, int32 InListenPort, FOnHello InOnHello)
+	: BindIp(InBindIp)
+	, ListenPort(InListenPort)
+	, OnHello(MoveTemp(InOnHello))
 {
 
 
@@ -241,7 +253,7 @@ bool FMobuHelloReceiver::Start()
 {
 	if (Thread) return true;
 
-	Runnable = new FHelloRunnable(ListenPort, OnHello);
+	Runnable = new FHelloRunnable(BindIp, ListenPort, OnHello);
 	Thread = FRunnableThread::Create(Runnable, TEXT("MobuHelloReceiver"));
 	return Thread != nullptr;
 }

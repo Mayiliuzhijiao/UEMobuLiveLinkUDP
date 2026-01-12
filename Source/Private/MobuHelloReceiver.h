@@ -18,13 +18,14 @@ public:
 
 	using FOnHello = TFunction<void(const FHelloInfo&)>;
 
-	FMobuHelloReceiver(int32 InListenPort, FOnHello InOnHello);
+	FMobuHelloReceiver(const FString& InBindIp, int32 InListenPort, FOnHello InOnHello);
 	~FMobuHelloReceiver();
 
 	bool Start();
 	void Stop();
 
 private:
+	FString BindIp = TEXT("127.0.0.1");
 	int32 ListenPort = 15001;
 	FOnHello OnHello;
 

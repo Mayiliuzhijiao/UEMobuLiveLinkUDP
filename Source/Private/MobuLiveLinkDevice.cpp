@@ -41,6 +41,22 @@ FString GetDeviceIconPath()
 
 #include "Windows/HideWindowsPlatformTypes.h"
 
+
+
+static bool ParseIpPort(const FString& In, FString& OutIp, int32& OutPort)
+{
+	FString Ip, PortStr;
+	if (!In.Split(TEXT(":"), &Ip, &PortStr)) return false;
+	Ip = Ip.TrimStartAndEnd();
+	PortStr = PortStr.TrimStartAndEnd();
+	if (Ip.IsEmpty() || PortStr.IsEmpty()) return false;
+
+	OutPort = FCString::Atoi(*PortStr);
+	OutIp = Ip;
+	return OutPort > 0 && OutPort < 65536;
+}
+
+
 //--- Device strings
 #define MOBULIVELINK__CLASS	MOBULIVELINK__CLASSNAME
 #define MOBULIVELINK__NAME	MOBULIVELINK__CLASSSTR
@@ -188,47 +204,62 @@ bool FMobuLiveLink::Start()
 
 	SetDeviceInformation("Status: Online");
 
-	bUdpStarted = Udp.Start("127.0.0.1", 15000);  // 这里填 UE 机器IP + 端口
-	FBTrace("Mobu UDP started: %s\n", bUdpStarted ? "true" : "false");
-	if (bUdpStarted)
-	{
-		StreamObjectManagement::SetUdpTransport(&Udp);
+	//bUdpStarted = Udp.Start("127.0.0.1", 15000);  // 这里填 UE 机器IP + 端口
+	//FBTrace("Mobu UDP started: %s\n", bUdpStarted ? "true" : "false");
+	//if (bUdpStarted)
+	//{
+	//	StreamObjectManagement::SetUdpTransport(&Udp);
 
-	}
+	//}
 	//const bool bTestSent = Udp.SendJson(1, "TestSubject", "{\"bone_names\":[\"Root\"],\"bone_parents\":[-1]}");
 	//FBTrace("UDP Test Sent=%d\n", (int)bTestSent);
 
+
+	// ✅ 一开始不要启动发送目标（等 UE hello 再知道往哪发）
+	bUdpStarted = false;
+	StreamObjectManagement::SetUdpTransport(nullptr);
+
+	// ✅ 用 UI 配置的 ServerEndpoint 来决定 HelloReceiver 监听端口
+	FString BindIp;
+	int32 HelloPort = 15001; // fallback
+	if (ParseIpPort(GetServerEndpoint(), BindIp, HelloPort))
+	{
+		// HelloReceiver 目前只收端口，所以 BindIp 暂时忽略
+	}
+	else
+	{
+		FBTrace("Invalid ServerEndpoint '%s', fallback 15001\n", TCHAR_TO_UTF8(*GetServerEndpoint()));
+		HelloPort = 15001;
+	}
+
 	if (!HelloReceiver.IsValid())
 	{
-		HelloReceiver = MakeUnique<FMobuHelloReceiver>(15001,
+		HelloReceiver = MakeUnique<FMobuHelloReceiver>(BindIp, HelloPort,
 			[this](const FMobuHelloReceiver::FHelloInfo& Info)
 			{
-				// 记录 UE 发 hello 的地址（Info.SenderIp），端口从 json 取 ue_listen_port
-				// 你现在 Udp.Start 是固定目标，这里给两种实现：
-				// 方案1：如果你实现了 Udp.SetTarget(ip,port) 就用它（推荐）
-				// 方案2：没有 SetTarget 就先简单重启 Udp 到新目标（能用但会抖一下）
-
 				FBTrace("Hello from UE: ip=%s port=%d subject=%s\n",
 					(const char*)TCHAR_TO_UTF8(*Info.SenderIp),
 					Info.UeListenPort,
 					(const char*)TCHAR_TO_UTF8(*Info.Subject));
 
-				// ✅ 推荐：实现 Udp.SetTarget
-				// Udp.SetTarget(Info.SenderIp, Info.UeListenPort);
+				// ✅ 收到 hello 才启动/切换 Udp 目标
+				// 避免重复重启：如果目标没变就不动
+				const FString NewIp = Info.SenderIp;
+				const int32   NewPort = Info.UeListenPort;
 
-				// ✅ 兼容：没有 SetTarget 就重启
+				// 如果你没维护当前目标，就先简单每次重启（先跑通）
 				Udp.Stop();
-				bUdpStarted = Udp.Start(TCHAR_TO_UTF8(*Info.SenderIp), Info.UeListenPort);
-				//bUdpStarted = Udp.Start("127.0.0.1", 15000);
+				bUdpStarted = Udp.Start(TCHAR_TO_UTF8(*NewIp), NewPort);
 				StreamObjectManagement::SetUdpTransport(bUdpStarted ? &Udp : nullptr);
 
-				// 订阅 epoch++：通知所有 skeleton “需要补发 static”
-				//++UeSubscribeEpoch;
+				// ✅ 通知所有 subject：UE 新订阅了，补发 static
 				StreamObjectManagement::BumpUeSubscribeEpoch();
 			});
-		HelloReceiver->Start();
-	}
 
+		HelloReceiver->Start();
+		FBTrace("HelloReceiver listening on %d (ServerEndpoint=%s)\n",
+			HelloPort, TCHAR_TO_UTF8(*GetServerEndpoint()));
+	}
 
 	return true;
 }
