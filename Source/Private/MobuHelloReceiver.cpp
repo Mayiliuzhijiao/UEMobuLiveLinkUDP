@@ -325,8 +325,7 @@ public:
 
 				FMobuHelloReceiver::FHelloInfo Info;
 				Info.Subject = Subject;
-				//Info.SenderIp = ExtractIpFromJson(Json, TEXT("127.0.0.1"));
-				//Info.UeListenPort = ExtractPortFromJson(Json, 15000);
+
 				FString UeIp;
 				int32 UePort = 15000;
 				ExtractUeListenFromHelloJson(Json, TEXT("127.0.0.1"), 15000, UeIp, UePort);
